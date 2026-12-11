@@ -126,5 +126,5 @@ jobs:
       - name: Test Connections (PostgreSQL + Redis)
         run: npm run test:connection
 
-      - name: Run Automated Tests (Vitest + Supertest)
-        run: npm test
+      - name: Run Automated Tests + Coverage (Vitest + Supertest)
+        run: npm run test:coverage

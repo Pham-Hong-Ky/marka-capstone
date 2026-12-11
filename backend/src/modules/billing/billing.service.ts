@@ -8,7 +8,6 @@ import {
   BadGatewayError,
   BadRequestError,
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ServiceUnavailableError,
 } from '../../utils/errors/index.js';
@@ -17,6 +16,7 @@ import creditService from '../credit/credit.service.js';
 import billingRepository from './billing.repository.js';
 import { payosClient } from './billing.payos.js';
 import type { ListTransactionsQuery } from './billing.validation.js';
+import { authorize } from '../../policies/workspace.policy.js';
 
 const ORDER_LINK_TTL_MS = 30 * 60 * 1000;
 
@@ -285,9 +285,7 @@ export const cancelOrder = async (workspaceId: string, orderId: string, userId: 
     throw new NotFoundError('Đơn hàng không tồn tại');
   }
 
-  if (order.createdById !== userId) {
-    throw new ForbiddenError('Chỉ người tạo đơn mới được huỷ đơn');
-  }
+  authorize('order:cancel', { userId, createdById: order.createdById });
 
   if (order.status !== 'PENDING') {
     throw new ConflictError('Chỉ có thể huỷ đơn đang chờ thanh toán');
