@@ -88,7 +88,7 @@ Cấu hình trong [`render.yaml`](../render.yaml):
 | Region | Singapore |
 | Root Directory | `backend` |
 | Branch | `main` |
-| Auto-Deploy | `true` |
+| Auto-Deploy | `autoDeployTrigger: checksPass` (chỉ deploy khi CI của commit đạt) |
 | Build Command | `npm ci --include=dev && npx prisma generate && npx prisma migrate deploy` |
 | Start Command | `npm start` |
 | Health Check | `/api/v1/health` |
