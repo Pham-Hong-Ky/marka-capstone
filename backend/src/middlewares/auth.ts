@@ -6,6 +6,7 @@ import { UnauthorizedError, ForbiddenError, BadRequestError, NotFoundError } fro
 import prisma from '../config/db.js';
 import logger from '../utils/logger.js';
 import workspaceRepository from '../modules/workspace/workspace.repository.js';
+import { ROLE_PERMISSIONS, type Permission } from '../policies/workspace.policy.js';
 
 export interface AuthenticatedUser {
   id: string;
@@ -169,9 +170,13 @@ export const requireWorkspaceRole = (...allowedRoles: WorkspaceRole[]) => {
   };
 };
 
+export const requirePermission = (permission: Permission) =>
+  requireWorkspaceRole(...ROLE_PERMISSIONS[permission]);
+
 export default {
   requireAuth,
   requireRoles,
   requireWorkspaceRole,
+  requirePermission,
   optionalAuth,
 };

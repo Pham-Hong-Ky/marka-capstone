@@ -1,5 +1,5 @@
 import { buildPaginationMeta } from '../../utils/pagination.js';
-import { assertOwnerOrSelf } from '../../utils/access.js';
+import { authorize, hasPermission } from '../../policies/workspace.policy.js';
 import { assertDueAtValid } from '../../utils/dueDate.js';
 import { notifySafely } from '../../utils/notifySafely.js';
 import type { PostStatus, Prisma, TaskStatus, WorkspaceRole } from '@prisma/client';
@@ -11,7 +11,7 @@ import auditService from '../audit/audit.service.js';
 import workspaceService from '../workspace/workspace.service.js';
 import taskRepository from '../task/task.repository.js';
 import { cloudinaryClient } from '../../utils/cloudinary.client.js';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors/index.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors/index.js';
 
 const TRANSITION_CONFLICT_MESSAGE = 'Không thể chuyển trạng thái bài viết này';
 
@@ -97,23 +97,15 @@ export const assertCanModify = (
   userId: string,
   role: WorkspaceRole
 ) => {
-  if (role === 'OWNER') {
-    return;
-  }
-  if (post.createdById !== userId) {
-    throw new ForbiddenError('Bạn không có quyền thay đổi bài viết này');
-  }
+  authorize('post:modify', { userId, role, createdById: post.createdById });
 };
 
-// Bản nháp: mọi thành viên workspace được sửa. Bài bị từ chối: chỉ người tạo hoặc Owner.
 export const assertCanEdit = (
   post: { status: PostStatus; createdById: string | null },
   userId: string,
   role: WorkspaceRole
 ) => {
-  if (post.status !== 'DRAFT') {
-    assertCanModify(post, userId, role);
-  }
+  authorize('post:edit', { userId, role, createdById: post.createdById, status: post.status });
   assertEditable(post);
 };
 
@@ -151,7 +143,7 @@ export const updatePost = async (
 export const deletePost = async (workspaceId: string, userId: string, role: WorkspaceRole, postId: string) => {
   const post = await getPost(workspaceId, postId);
 
-  if (role !== 'OWNER') {
+  if (!hasPermission(role, 'post:deleteAnyStatus')) {
     assertCanModify(post, userId, role);
     assertEditable(post);
   }
@@ -384,12 +376,7 @@ export const updateTaskStatus = async (
     throw new ConflictError('Bài viết chưa được giao việc');
   }
 
-  assertOwnerOrSelf(
-    role,
-    post.assigneeId,
-    userId,
-    'Chỉ người nhận việc hoặc chủ workspace được cập nhật trạng thái công việc'
-  );
+  authorize('post:updateTaskStatus', { userId, role, assigneeId: post.assigneeId });
 
   await postRepository.updateTaskStatus(postId, taskStatus);
   await taskRepository.updateTaskStatusForPost(postId, taskStatus);

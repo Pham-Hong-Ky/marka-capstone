@@ -3,7 +3,7 @@ import authController from '../modules/auth/auth.controller.js';
 import userController from '../modules/user/user.controller.js';
 import healthController from '../modules/health/health.controller.js';
 import { validate } from '../middlewares/validate.js';
-import { requireAuth, requireWorkspaceRole, requireRoles, optionalAuth } from '../middlewares/auth.js';
+import { requireAuth, requireWorkspaceRole, requirePermission, requireRoles, optionalAuth } from '../middlewares/auth.js';
 import { uploadPostMedia, uploadAvatar } from '../middlewares/upload.js';
 import { authLimiter, loginLimiter, aiLimiter, createWorkspaceLimiter } from '../middlewares/rateLimiter.js';
 import {
@@ -218,7 +218,7 @@ router.get(
   '/workspaces/:workspaceId/audit-logs',
   requireAuth,
   validate(workspaceAuditLogsSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('auditLog:view'),
   auditController.listWorkspaceAuditLogs
 );
 
@@ -230,14 +230,14 @@ router.patch(
   '/workspaces/:workspaceId',
   requireAuth,
   validate(updateWorkspaceSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('workspace:update'),
   workspaceController.updateWorkspace
 );
 router.delete(
   '/workspaces/:workspaceId',
   requireAuth,
   validate(workspaceOnlySchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('workspace:delete'),
   workspaceController.deleteWorkspace
 );
 
@@ -260,14 +260,14 @@ router.patch(
   '/workspaces/:workspaceId/members/:memberId',
   requireAuth,
   validate(changeMemberRoleSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('member:changeRole'),
   workspaceController.changeMemberRole
 );
 router.delete(
   '/workspaces/:workspaceId/members/:memberId',
   requireAuth,
   validate(memberActionSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('member:remove'),
   workspaceController.removeMember
 );
 
@@ -276,7 +276,7 @@ router.post(
   '/workspaces/:workspaceId/invites',
   requireAuth,
   validate(inviteMemberSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('member:invite'),
   workspaceController.inviteMember
 );
 router.get('/invites/:token', optionalAuth, validate(inviteTokenSchema), workspaceController.acceptInvite);
@@ -293,7 +293,7 @@ router.put(
   '/workspaces/:workspaceId/brand-voice',
   requireAuth,
   validate(brandVoiceSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('brandVoice:update'),
   brandVoiceController.updateBrandVoice
 );
 router.get(
@@ -316,7 +316,7 @@ router.get(
   '/channels/:platform/oauth/url',
   requireAuth,
   validate(oauthUrlSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('channel:connect'),
   channelController.getOauthUrl
 );
 router.get(
@@ -328,21 +328,21 @@ router.get(
   '/channels/:platform/oauth/session/:sessionId',
   requireAuth,
   validate(oauthSessionSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('channel:connect'),
   channelController.getPendingAccounts
 );
 router.post(
   '/channels/:platform/oauth/session/:sessionId/connect',
   requireAuth,
   validate(connectAccountsSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('channel:connect'),
   channelController.connectAccounts
 );
 router.delete(
   '/channels/:channelId',
   requireAuth,
   validate(channelIdSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('channel:disconnect'),
   channelController.disconnectChannel
 );
 
@@ -491,7 +491,7 @@ router.patch(
   '/workspaces/:workspaceId/posts/:postId/review',
   requireAuth,
   validate(reviewPostSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('post:review'),
   postController.reviewPost
 );
 
@@ -500,7 +500,7 @@ router.patch(
   '/workspaces/:workspaceId/posts/:postId/assign',
   requireAuth,
   validate(assignPostSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('post:assign'),
   postController.assignPost
 );
 router.patch(
@@ -523,14 +523,14 @@ router.post(
   '/workspaces/:workspaceId/tasks',
   requireAuth,
   validate(createTaskSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('task:create'),
   taskController.createTask
 );
 router.patch(
   '/workspaces/:workspaceId/tasks/:taskId/assign',
   requireAuth,
   validate(assignTaskSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('task:assign'),
   taskController.assignTask
 );
 router.patch(
@@ -551,14 +551,14 @@ router.patch(
   '/workspaces/:workspaceId/tasks/:taskId',
   requireAuth,
   validate(updateTaskSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('task:update'),
   taskController.updateTask
 );
 router.delete(
   '/workspaces/:workspaceId/tasks/:taskId',
   requireAuth,
   validate(taskIdSchema),
-  requireWorkspaceRole('OWNER'),
+  requirePermission('task:delete'),
   taskController.deleteTask
 );
 

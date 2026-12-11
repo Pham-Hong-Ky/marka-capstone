@@ -14,7 +14,7 @@ import workspaceService from '../workspace/workspace.service.js';
 import auditService from '../audit/audit.service.js';
 import { getErrorMessage } from '../../utils/errorMessage.js';
 import logger from '../../utils/logger.js';
-import { assertOwnerOrSelf } from '../../utils/access.js';
+import { authorize, hasPermission } from '../../policies/workspace.policy.js';
 import { assertDueAtValid } from '../../utils/dueDate.js';
 import { notifySafely as notifyWithLabel } from '../../utils/notifySafely.js';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors/index.js';
@@ -82,9 +82,9 @@ export const getTaskBoard = async (
   role: WorkspaceRole,
   query: BoardQuery
 ) => {
-  const isOwner = role === 'OWNER';
-  const mine = isOwner && query.mine === true;
-  const viewsAll = isOwner && !mine;
+  const canViewAll = hasPermission(role, 'task:viewAll');
+  const mine = canViewAll && query.mine === true;
+  const viewsAll = canViewAll && !mine;
 
   const filters = {
     workspaceId,
@@ -180,7 +180,7 @@ export const updateTaskStatus = async (
     throw new ConflictError('Công việc chưa được giao cho ai');
   }
 
-  assertOwnerOrSelf(role, task.assignee.id, actorId, 'Bạn không có quyền cập nhật công việc này');
+  authorize('task:updateStatus', { userId: actorId, role, assigneeId: task.assignee.id });
 
   const updated = await taskRepository.updateTaskStatus(taskId, body.status);
 
@@ -324,7 +324,7 @@ export const linkTaskPost = async (
   body: LinkTaskPostBody
 ) => {
   const task = await getTaskOrThrow(taskId, workspaceId);
-  assertOwnerOrSelf(role, task.assignee?.id, userId, 'Bạn không có quyền thao tác trên công việc này');
+  authorize('task:linkPost', { userId, role, assigneeId: task.assignee?.id });
 
   return body.postId === null
     ? unlinkTaskPost(workspaceId, userId, task)
