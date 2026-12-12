@@ -112,6 +112,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 20
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -143,6 +145,22 @@ jobs:
 
       - name: Apply Migrations to Test DB
         run: npx prisma migrate deploy
+
+      # Chỉ quét migration mới thêm/sửa so với commit gốc (lịch sử cũ đã có DROP/RENAME)
+      - name: Check Breaking Migrations
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "Không có commit gốc để so sánh, bỏ qua"
+            exit 0
+          fi
+          files=$(git diff --relative --name-only --diff-filter=AM "$BASE_SHA" HEAD -- 'prisma/migrations/*/migration.sql')
+          if [ -z "$files" ]; then
+            echo "Không có migration mới"
+            exit 0
+          fi
+          npx tsx scripts/check-breaking-migrations.ts $files
 
       # Exit code 2 nếu schema.prisma có thay đổi chưa có migration tương ứng
       - name: Check Migration Drift

@@ -59,6 +59,7 @@ CI chạy trên PostgreSQL 16 và Redis 7 dựng tạm bằng GitHub Actions `se
 | Typecheck | `npm run typecheck` |
 | Validate schema | `npx prisma validate` |
 | Tạo bảng test | `npx prisma migrate deploy` (DB `marka_test`) |
+| Migration phá vỡ | `scripts/check-breaking-migrations.ts` quét migration **mới thêm** so với commit gốc, fail nếu có `DROP TABLE`/`DROP COLUMN`/`RENAME`. Cố ý thì thêm dòng `-- allow-breaking` vào file migration. Nên chia theo expand/contract: thêm cột mới → deploy → xoá cột cũ ở lần sau |
 | Migration drift | `prisma migrate diff --exit-code` (fail nếu `schema.prisma` đổi mà thiếu migration) |
 | Test + coverage | `npm run test:coverage` (Vitest + Supertest, DB test riêng; fail nếu coverage dưới ngưỡng statements/lines/functions 85%, branches 75% — cấu hình ở `backend/vitest.config.ts`) |
 | Audit | `npm audit` như frontend |
