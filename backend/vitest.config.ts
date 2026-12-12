@@ -23,6 +23,13 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       reporter: ['text', 'text-summary', 'html'],
+      // Thấp hơn mức hiện tại (~91/83/92/91) một chút để chặn tụt coverage mà không gây đỏ vì dao động nhỏ
+      thresholds: {
+        statements: 85,
+        branches: 75,
+        functions: 85,
+        lines: 85,
+      },
     },
   },
 });
