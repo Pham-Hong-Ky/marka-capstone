@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import type { JSONContent } from '@tiptap/react';
 import Button from '@/components/ui/Button';
 import TextArea from '@/components/ui/TextArea';
-import TextField from '@/components/ui/TextField';
+import SelectField from '@/components/ui/SelectField';
 import AiChannelPicker from './AiChannelPicker';
 import { useStartAiPost } from '@/hooks/useAi';
 import { useAiBatchWatcher, type AiBatchSummary } from '@/hooks/useAiBatchWatcher';
+import { useBilling } from '@/hooks/useBilling';
 import { useChannels } from '@/hooks/useChannels';
 import { getChannelPlatformMeta } from '@/services/channel';
 import { isContentEmpty } from '@/services/post';
@@ -22,6 +23,7 @@ import {
 } from '@/services/ai';
 import { queryKeys } from '@/lib/queryKeys';
 import { cn } from '@/utils/cn';
+import { formatNumber } from '@/utils/format';
 import { getErrorMessage } from '@/utils/error';
 import { clearDraft, draftKey } from '@/utils/postDraft';
 
@@ -42,6 +44,9 @@ const MODES = [
   { label: 'Nội dung + ảnh', withText: true, withImages: true },
   { label: 'Chỉ ảnh', withText: false, withImages: true },
 ] as const;
+
+const BRAND_VOICE_LINK_CLASS =
+  'inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent-text underline-offset-2 hover:underline';
 
 const IMAGE_COUNT_OPTIONS = Array.from({ length: AI_MAX_IMAGES }, (_, index) => index + 1);
 
@@ -79,6 +84,7 @@ export const PostAIAssistant = ({
   const [pickedChannelIds, setPickedChannelIds] = useState<string[] | null>(null);
   const [generationIds, setGenerationIds] = useState<string[]>(initialGenerationIds);
   const channelsQuery = useChannels(open ? workspaceId : null);
+  const billingQuery = useBilling(open ? workspaceId : null);
 
   const invalidatePosts = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.post.detailWorkspace(workspaceId) });
@@ -201,6 +207,9 @@ export const PostAIAssistant = ({
   };
 
   const inputsDisabled = disabled || isWorking;
+  const modeIndex = MODES.findIndex(
+    (item) => item.withText === withText && item.withImages === withImages
+  );
 
   return (
     <section className="rounded-xl border border-border bg-surface">
@@ -210,68 +219,50 @@ export const PostAIAssistant = ({
         aria-controls="post-ai-assistant-panel"
         disabled={isWorking}
         onClick={() => setOpen((current) => !current)}
-        className="flex min-h-14 w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed"
+        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed"
       >
-        <Sparkles className="h-5 w-5 shrink-0 text-accent-text" aria-hidden="true" />
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-foreground">Viết bằng AI</span>
-          <span className="block truncate text-xs text-muted">
-            Nhập chủ đề, AI viết bài và tạo ảnh minh hoạ
-          </span>
-        </span>
+        <span className="text-base font-semibold text-foreground">Viết bằng AI</span>
         <ChevronDown
-          className={cn('ml-auto h-4 w-4 shrink-0 text-muted transition', open && 'rotate-180')}
+          className={cn('h-4 w-4 shrink-0 text-muted transition', open && 'rotate-180')}
           aria-hidden="true"
         />
       </button>
 
       {open ? (
-        <div id="post-ai-assistant-panel" className="space-y-4 border-t border-border p-4">
+        <div id="post-ai-assistant-panel" className="space-y-5 border-t border-border p-4">
+          <p className="text-sm text-muted">Tạo nội dung theo chủ đề và giọng thương hiệu.</p>
+
           {withText ? (
             <TextArea
               label="Chủ đề bài viết"
               name="ai-topic"
               rows={4}
               maxLength={1000}
-              placeholder="Ví dụ: Ra mắt bộ sưu tập áo thu đông cho nữ văn phòng"
+              placeholder="Bạn muốn viết về điều gì?"
               value={topic}
               disabled={inputsDisabled}
               onChange={(event) => setTopic(event.target.value)}
             />
           ) : null}
 
-          <fieldset disabled={inputsDisabled} className="space-y-2">
-            <legend className="text-sm font-medium text-foreground">AI sẽ tạo</legend>
-            <div
-              role="radiogroup"
-              aria-label="AI sẽ tạo"
-              className="grid grid-cols-3 gap-1 rounded-lg bg-surface-2 p-1"
+          <div className="space-y-2">
+            <SelectField
+              label="AI sẽ tạo"
+              name="ai-mode"
+              value={modeIndex}
+              disabled={inputsDisabled}
+              onChange={(event) => {
+                const next = MODES[Number(event.target.value)];
+                setWithText(next.withText);
+                setWithImages(next.withImages);
+              }}
             >
-              {MODES.map((item) => {
-                const selected = item.withText === withText && item.withImages === withImages;
-
-                return (
-                  <button
-                    key={item.label}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => {
-                      setWithText(item.withText);
-                      setWithImages(item.withImages);
-                    }}
-                    className={cn(
-                      'min-h-11 rounded-md px-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed',
-                      selected
-                        ? 'bg-surface text-foreground shadow-sm'
-                        : 'text-muted hover:text-foreground'
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
+              {MODES.map((item, index) => (
+                <option key={item.label} value={index}>
+                  {item.label}
+                </option>
+              ))}
+            </SelectField>
 
             {withImages ? (
               <div
@@ -286,9 +277,10 @@ export const PostAIAssistant = ({
                     type="button"
                     role="radio"
                     aria-checked={imageCount === count}
+                    disabled={inputsDisabled}
                     onClick={() => setImageCount(count)}
                     className={cn(
-                      'min-h-11 min-w-11 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                      'min-h-11 min-w-11 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60',
                       imageCount === count
                         ? 'border-accent bg-accent text-white'
                         : 'border-border text-foreground hover:bg-surface-2'
@@ -299,7 +291,7 @@ export const PostAIAssistant = ({
                 ))}
               </div>
             ) : null}
-          </fieldset>
+          </div>
 
           {withText ? (
             <AiChannelPicker
@@ -312,22 +304,33 @@ export const PostAIAssistant = ({
             />
           ) : null}
 
-          <TextField
-            label={withText ? 'Yêu cầu thêm (tuỳ chọn)' : 'Ghi chú cho ảnh (tuỳ chọn)'}
+          <TextArea
+            label={withText ? 'Yêu cầu thêm · Tuỳ chọn' : 'Ghi chú cho ảnh · Tuỳ chọn'}
             name="ai-instructions"
+            rows={3}
             maxLength={500}
             placeholder={
               withText
-                ? 'Ví dụ: nhấn mạnh chất liệu, giọng hài hước'
-                : 'Ví dụ: tối giản, ánh sáng tự nhiên'
+                ? 'Giọng điệu, độ dài hoặc điểm cần nhấn mạnh'
+                : 'Phong cách, ánh sáng hoặc bố cục mong muốn'
             }
             value={instructions}
             disabled={inputsDisabled}
             onChange={(event) => setInstructions(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault();
-            }}
           />
+
+          <dl className="space-y-2 border-t border-border pt-4 text-sm">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted">Chi phí dự kiến</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{creditCost} credit</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-muted">Số dư hiện tại</dt>
+              <dd className="font-semibold tabular-nums text-foreground">
+                {billingQuery.data ? `${formatNumber(billingQuery.data.remainingCredit)} credit` : '—'}
+              </dd>
+            </div>
+          </dl>
 
           {isWorking ? (
             <p role="status" className="text-xs text-muted">
@@ -340,16 +343,10 @@ export const PostAIAssistant = ({
             </p>
           ) : null}
 
-          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 p-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">Tổng {creditCost} credit</p>
-              <p className="text-xs text-muted">
-                {withText ? 'Thay tiêu đề và nội dung hiện tại. ' : ''}
-                {withImages && !postId ? 'Bài mới sẽ được lưu nháp trước.' : ''}
-              </p>
-            </div>
+          <div className="space-y-2">
             <Button
               type="button"
+              className="w-full"
               onClick={handleSubmit}
               isLoading={isWorking}
               disabled={
@@ -361,7 +358,16 @@ export const PostAIAssistant = ({
             >
               {getSubmitLabel(withText, withImages)}
             </Button>
+            <p className="text-xs text-muted">
+              {withText ? 'Nội dung tạo ra sẽ thay tiêu đề và nội dung hiện tại. ' : ''}
+              {withImages && !postId ? 'Bài mới sẽ được lưu nháp trước.' : ''}
+            </p>
           </div>
+
+          <Link to="/brand-voice" className={BRAND_VOICE_LINK_CLASS}>
+            Thiết lập giọng thương hiệu
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </div>
       ) : null}
     </section>
