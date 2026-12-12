@@ -1,3 +1,4 @@
+import { ArrowRight, Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Avatar from '@/components/ui/Avatar';
 import { ChannelPlatformBadge } from '@/components/features/channel/ChannelPlatformBadge';
@@ -83,16 +84,19 @@ const ChannelListBody = ({ isLoading, isError, ...chips }: AiChannelPickerProps)
 
   if (chips.channels.length === 0) {
     return (
-      <p className="mt-2 rounded-lg border border-border bg-surface-2 p-3 text-xs text-muted">
-        Chưa kết nối kênh nào.{' '}
+      <>
+        <p className="mt-2 flex items-start gap-2 text-xs text-muted">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          Chưa kết nối kênh nào. AI chưa thể tối ưu nội dung theo kênh.
+        </p>
         <Link
           to="/channels"
-          className="font-medium text-accent-text underline-offset-2 hover:underline"
+          className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent-text underline-offset-2 hover:underline"
         >
           Kết nối kênh
-        </Link>{' '}
-        để nội dung được tối ưu theo kênh.
-      </p>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </>
     );
   }
 
