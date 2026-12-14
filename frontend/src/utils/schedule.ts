@@ -15,12 +15,19 @@ export const toDayKey = (date: Date): string => format(date, 'yyyy-MM-dd');
 
 export const PUBLISH_POLL_INTERVAL_MS = 5000;
 
-const isDue = (time: string | null): boolean => !time || new Date(time).getTime() <= Date.now();
+const MAX_WAIT_POLL_INTERVAL_MS = 60_000;
 
-// Lịch đến hạn hoặc đang đăng sẽ đổi trạng thái trong vài giây → cần polling.
-export const hasPublishInProgress = (schedules: ScheduleItem[] = []): boolean =>
-  schedules.some(
-    (schedule) =>
-      schedule.status === 'PROCESSING' ||
-      (schedule.status === 'SCHEDULED' && isDue(schedule.retryAt ?? schedule.scheduledAt))
-  );
+const msUntilDue = (schedule: ScheduleItem): number => {
+  if (schedule.status === 'PROCESSING') return 0;
+  if (schedule.status !== 'SCHEDULED') return Infinity;
+  const time = schedule.retryAt ?? schedule.scheduledAt;
+  return time ? new Date(time).getTime() - Date.now() : 0;
+};
+
+// Lịch chưa đến hạn (hẹn giờ, chờ thử lại) vẫn phải hẹn lần tải sau, nếu không màn hình đứng yên
+// khi đến giờ. Chặn trên để không vượt giới hạn của timer và bắt được thay đổi từ nơi khác.
+export const getPublishPollInterval = (schedules: ScheduleItem[] = []): number | false => {
+  const wait = Math.min(...schedules.map(msUntilDue));
+  if (wait === Infinity) return false;
+  return Math.min(Math.max(wait, PUBLISH_POLL_INTERVAL_MS), MAX_WAIT_POLL_INTERVAL_MS);
+};
