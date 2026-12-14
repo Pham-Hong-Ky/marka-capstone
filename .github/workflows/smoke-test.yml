@@ -1,0 +1,54 @@
+name: Smoke test sau deploy
+
+# Chạy sau khi CI của main đạt (lúc này Render/Vercel bắt đầu auto-deploy),
+# chờ rồi kiểm tra API production còn sống.
+on:
+  workflow_run:
+    workflows: ["CI — Marka Capstone"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: "Smoke — API & Web production"
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Đặt ở Settings → Secrets and variables → Actions → Variables để đổi mà không sửa code
+      API_BASE_URL: ${{ vars.API_BASE_URL || 'https://marka-api-ql17.onrender.com/api/v1' }}
+      WEB_URL: ${{ vars.WEB_URL }}
+    steps:
+      # Render cần thời gian build + migrate + khởi động; tránh kiểm tra nhầm bản cũ
+      - name: Chờ deploy
+        run: sleep 180
+
+      - name: Health check API
+        run: |
+          curl -sS -f --retry 10 --retry-delay 20 --retry-all-errors --max-time 60 \
+            "$API_BASE_URL/health"
+
+      - name: Kiểm tra trang web
+        if: ${{ env.WEB_URL != '' }}
+        run: curl -sS -f --retry 5 --retry-delay 10 --max-time 30 -o /dev/null "$WEB_URL"
+
+  notify-failure:
+    name: "Notify — Smoke failed"
+    needs: smoke
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CI_WEBHOOK_URL: ${{ secrets.CI_WEBHOOK_URL }}
+    steps:
+      - name: Send webhook
+        if: ${{ env.CI_WEBHOOK_URL != '' }}
+        env:
+          MESSAGE: "Smoke test production THẤT BẠI — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          payload=$(jq -n --arg m "$MESSAGE" '{text: $m, content: $m}')
+          curl -sS -f -X POST -H 'Content-Type: application/json' -d "$payload" "$CI_WEBHOOK_URL"

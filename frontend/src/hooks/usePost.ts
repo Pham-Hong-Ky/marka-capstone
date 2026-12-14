@@ -10,7 +10,7 @@ import {
 } from '@/services/post';
 import { queryKeys } from '@/lib/queryKeys';
 import { getErrorMessage } from '@/utils/error';
-import { hasPublishInProgress, PUBLISH_POLL_INTERVAL_MS } from '@/utils/schedule';
+import { getPublishPollInterval, PUBLISH_POLL_INTERVAL_MS } from '@/utils/schedule';
 
 const invalidatePosts = (queryClient: QueryClient, workspaceId: string) => {
   queryClient.invalidateQueries({ queryKey: queryKeys.post.workspace(workspaceId) });
@@ -22,6 +22,11 @@ export const usePosts = (workspaceId: string | null, params: PostListParams) =>
     queryKey: queryKeys.post.list(workspaceId ?? '', params),
     queryFn: () => postService.listPosts(workspaceId as string, params),
     enabled: Boolean(workspaceId),
+    // Danh sách không kèm lịch đăng; bài đang đăng vẫn mang trạng thái SCHEDULED.
+    refetchInterval: (query) =>
+      query.state.data?.posts.some((post) => post.status === 'SCHEDULED')
+        ? PUBLISH_POLL_INTERVAL_MS
+        : false,
   });
 
 export const usePost = (workspaceId: string | null, postId: string | null) =>
@@ -29,8 +34,7 @@ export const usePost = (workspaceId: string | null, postId: string | null) =>
     queryKey: queryKeys.post.detail(workspaceId ?? '', postId ?? ''),
     queryFn: () => postService.getPost(workspaceId as string, postId as string),
     enabled: Boolean(workspaceId && postId),
-    refetchInterval: (query) =>
-      hasPublishInProgress(query.state.data?.schedules) ? PUBLISH_POLL_INTERVAL_MS : false,
+    refetchInterval: (query) => getPublishPollInterval(query.state.data?.schedules),
   });
 
 export const useCreatePost = () => {

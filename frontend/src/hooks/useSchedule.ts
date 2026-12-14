@@ -13,7 +13,7 @@ import {
 } from '@/services/schedule';
 import { queryKeys } from '@/lib/queryKeys';
 import { getErrorMessage } from '@/utils/error';
-import { hasPublishInProgress, PUBLISH_POLL_INTERVAL_MS } from '@/utils/schedule';
+import { getPublishPollInterval } from '@/utils/schedule';
 
 const invalidateScheduleData = (queryClient: QueryClient, workspaceId: string) => {
   queryClient.invalidateQueries({ queryKey: queryKeys.schedule.workspace(workspaceId) });
@@ -27,8 +27,7 @@ export const useSchedules = (workspaceId: string | null, params: ScheduleListPar
     queryFn: () => scheduleService.listSchedules(workspaceId as string, params),
     enabled: Boolean(workspaceId),
     placeholderData: keepPreviousData,
-    refetchInterval: (query) =>
-      hasPublishInProgress(query.state.data?.schedules) ? PUBLISH_POLL_INTERVAL_MS : false,
+    refetchInterval: (query) => getPublishPollInterval(query.state.data?.schedules),
   });
 
 export const useCreateSchedules = (workspaceId: string | null) => {

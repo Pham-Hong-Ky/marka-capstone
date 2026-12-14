@@ -16,7 +16,7 @@ Developer push / PR
 GitHub Actions — CI (.github/workflows/ci.yml)
   ├── frontend-ci: npm ci → oxlint → vite build
   └── backend-ci : npm ci → oxlint → prisma generate → tsc --noEmit
-                   → prisma validate → prisma migrate deploy → test:connection → test:coverage
+                   → prisma validate → prisma migrate deploy → kiểm tra migration drift → test:coverage
         │
         │ merge vào main (qua PR + branch protection)
         ▼
@@ -36,7 +36,8 @@ CI chạy trên PostgreSQL 16 và Redis 7 dựng tạm bằng GitHub Actions `se
 
 ### 2.1. Trigger
 
-- `push` và `pull_request` vào `dev`, `main`.
+- `push` và `pull_request` vào `dev`, `main`; chạy tay (`workflow_dispatch`); chạy hằng đêm (cron) để phát hiện lỗi do dependency/hạ tầng.
+- `permissions: contents: read`, mỗi job có `timeout-minutes`, action ghim theo commit SHA (Dependabot tự cập nhật).
 - `concurrency` huỷ lần chạy cũ khi có commit mới trên cùng branch/PR.
 
 ### 2.2. Job frontend
@@ -46,6 +47,7 @@ CI chạy trên PostgreSQL 16 và Redis 7 dựng tạm bằng GitHub Actions `se
 | Cài dependency | `npm ci` (working dir `frontend`) |
 | Lint | `npm run lint` (oxlint) |
 | Build | `npm run build` (tsc + vite) |
+| Audit | `npm audit --omit=dev --audit-level=high` (chưa chặn merge: `continue-on-error`) |
 
 ### 2.3. Job backend
 
@@ -57,20 +59,33 @@ CI chạy trên PostgreSQL 16 và Redis 7 dựng tạm bằng GitHub Actions `se
 | Typecheck | `npm run typecheck` |
 | Validate schema | `npx prisma validate` |
 | Tạo bảng test | `npx prisma migrate deploy` (DB `marka_test`) |
-| Kiểm tra kết nối | `npm run test:connection` |
-| Test + coverage | `npm run test:coverage` (Vitest + Supertest, DB test riêng; in tỷ lệ bao phủ trong log) |
+| Migration phá vỡ | `scripts/check-breaking-migrations.ts` quét migration **mới thêm** so với commit gốc, fail nếu có `DROP TABLE`/`DROP COLUMN`/`RENAME`. Cố ý thì thêm dòng `-- allow-breaking` vào file migration. Nên chia theo expand/contract: thêm cột mới → deploy → xoá cột cũ ở lần sau |
+| Migration drift | `prisma migrate diff --exit-code` (fail nếu `schema.prisma` đổi mà thiếu migration) |
+| Test + coverage | `npm run test:coverage` (Vitest + Supertest, DB test riêng; fail nếu coverage dưới ngưỡng statements/lines/functions 85%, branches 75% — cấu hình ở `backend/vitest.config.ts`) |
+| Audit | `npm audit` như frontend |
 
 Biến môi trường CI dùng giá trị cố định trong workflow: `DATABASE_URL`, `REDIS_URL`, `JWT_*`, `AES_SECRET_KEY`, `NODE_ENV=test`, `CLIENT_URL`. Đây không phải credential production.
 
-### 2.4. Branch protection
+### 2.4. Workflow khác
 
-Vào **GitHub → Settings → Branches → Add branch protection rule** cho `main`:
+| File | Việc làm |
+| :--- | :--- |
+| `.github/workflows/codeql.yml` | Quét bảo mật mã nguồn (CodeQL) khi push/PR vào `main` và hằng tuần |
+| `.github/workflows/smoke-test.yml` | Sau khi CI `main` đạt: chờ deploy rồi gọi `/api/v1/health` (và `WEB_URL` nếu có). URL lấy từ repo variable `API_BASE_URL`/`WEB_URL` |
+| `.github/dependabot.yml` | Mở PR cập nhật npm (backend, frontend) và GitHub Actions hằng tuần vào `dev` |
 
-- Require a pull request before merging.
-- Require status checks to pass, chọn:
+Thông báo lỗi: đặt secret `CI_WEBHOOK_URL` (Slack/Discord incoming webhook) để CI đỏ trên `dev`/`main`/lịch đêm và smoke test fail được báo ra kênh chat; không đặt thì bỏ qua.
+
+### 2.5. Branch protection
+
+Đã bật cho `main` (**GitHub → Settings → Branches**):
+
+- Require a pull request before merging (không yêu cầu approval).
+- Require status checks to pass:
   - `Frontend — Lint & Build`
   - `Backend — Lint, Schema & Automated Tests`
-- Khuyến nghị: Require branches to be up to date before merging.
+- Do not allow bypassing the above settings.
+- Không bật "Require branches to be up to date" để tránh phải merge ngược `main` về `dev` mỗi lần.
 
 Không merge được khi CI đỏ → Auto-Deploy chỉ nhận code đã qua kiểm tra.
 

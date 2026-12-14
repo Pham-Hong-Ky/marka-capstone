@@ -5,6 +5,14 @@ on:
     branches: [dev, main]
   pull_request:
     branches: [dev, main]
+  workflow_dispatch:
+  # Chạy hằng đêm (UTC) để phát hiện sớm lỗi do dependency/hạ tầng thay đổi dù không ai push
+  schedule:
+    - cron: "0 20 * * *"
+
+# Quyền tối thiểu cho GITHUB_TOKEN
+permissions:
+  contents: read
 
 # Tự động hủy các lần chạy trước nếu có commit mới được push lên cùng branch/PR
 concurrency:
@@ -18,16 +26,17 @@ jobs:
   frontend-ci:
     name: "Frontend — Lint & Build"
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: ./frontend
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "20"
           cache: "npm"
@@ -42,12 +51,18 @@ jobs:
       - name: TypeScript + Vite Build
         run: npm run build
 
+      # Chưa chặn merge: sau khi xử lý hết cảnh báo hiện có thì bỏ continue-on-error
+      - name: Audit dependencies (production)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
   # ──────────────────────────────────────────────────────
   # JOB 2: Backend — Lint + Prisma + Automated Tests
   # ──────────────────────────────────────────────────────
   backend-ci:
     name: "Backend — Lint, Schema & Automated Tests"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ./backend
@@ -96,14 +111,22 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "20"
           cache: "npm"
           cache-dependency-path: backend/package-lock.json
+
+      - name: Cache Prisma engines
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/prisma
+          key: prisma-engines-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
 
       - name: Install dependencies
         run: npm ci
@@ -123,8 +146,50 @@ jobs:
       - name: Apply Migrations to Test DB
         run: npx prisma migrate deploy
 
-      - name: Test Connections (PostgreSQL + Redis)
-        run: npm run test:connection
+      # Chỉ quét migration mới thêm/sửa so với commit gốc (lịch sử cũ đã có DROP/RENAME)
+      - name: Check Breaking Migrations
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "Không có commit gốc để so sánh, bỏ qua"
+            exit 0
+          fi
+          files=$(git diff --relative --name-only --diff-filter=AM "$BASE_SHA" HEAD -- 'prisma/migrations/*/migration.sql')
+          if [ -z "$files" ]; then
+            echo "Không có migration mới"
+            exit 0
+          fi
+          npx tsx scripts/check-breaking-migrations.ts $files
+
+      # Exit code 2 nếu schema.prisma có thay đổi chưa có migration tương ứng
+      - name: Check Migration Drift
+        run: npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
 
       - name: Run Automated Tests + Coverage (Vitest + Supertest)
         run: npm run test:coverage
+
+      - name: Audit dependencies (production)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  # ──────────────────────────────────────────────────────
+  # JOB 3: Báo lỗi qua webhook (Slack/Discord) khi CI đỏ trên dev/main/lịch đêm
+  # Bỏ qua nếu chưa cấu hình secret CI_WEBHOOK_URL
+  # ──────────────────────────────────────────────────────
+  notify-failure:
+    name: "Notify — CI failed"
+    needs: [frontend-ci, backend-ci]
+    if: ${{ failure() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CI_WEBHOOK_URL: ${{ secrets.CI_WEBHOOK_URL }}
+    steps:
+      - name: Send webhook
+        if: ${{ env.CI_WEBHOOK_URL != '' }}
+        env:
+          MESSAGE: "CI đỏ trên ${{ github.ref_name }} (${{ github.event_name }}) — ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          payload=$(jq -n --arg m "$MESSAGE" '{text: $m, content: $m}')
+          curl -sS -f -X POST -H 'Content-Type: application/json' -d "$payload" "$CI_WEBHOOK_URL"
