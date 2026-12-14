@@ -14,7 +14,7 @@ import { getErrorMessage } from '@/utils/error';
 import { formatDateTime } from '@/utils/format';
 import { endOfVnDayIso, startOfVnDayIso } from '@/utils/vnDate';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 
 export const ActivityTab = () => {
   const activeWorkspace = useActiveWorkspace();
