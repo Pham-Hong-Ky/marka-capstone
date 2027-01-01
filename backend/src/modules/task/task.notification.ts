@@ -67,30 +67,33 @@ dueAt: Date | null;
   assigneeId: string | null;
 }
 
-const notifyTaskDeadline = async (type: 'TASK_DUE_SOON' | 'TASK_OVERDUE', task: DeadlineTask) => {
-  if (!task.assigneeId || !task.dueAt) {
-    return;
-  }
+type DeadlineType = 'TASK_DUE_SOON' | 'TASK_OVERDUE';
 
-  await notificationRepository.createNotification({
-    userId: task.assigneeId,
-    workspaceId: task.workspaceId,
-    type,
-    payload: {
-      taskId: task.id,
-      taskTitle: task.title,
-      dueAt: task.dueAt.toISOString(),
-    },
-  });
+const notifyTaskDeadlines = async (type: DeadlineType, tasks: DeadlineTask[]) => {
+  const items = tasks.flatMap((task) =>
+    task.assigneeId && task.dueAt
+      ? [
+          {
+            userId: task.assigneeId,
+            workspaceId: task.workspaceId,
+            type,
+            payload: { taskId: task.id, taskTitle: task.title, dueAt: task.dueAt.toISOString() },
+          },
+        ]
+      : []
+  );
+
+  const { count } = await notificationRepository.createNotifications(items);
+  return count;
 };
 
-export const notifyTaskDueSoon = (task: DeadlineTask) => notifyTaskDeadline('TASK_DUE_SOON', task);
+export const notifyTasksDueSoon = (tasks: DeadlineTask[]) => notifyTaskDeadlines('TASK_DUE_SOON', tasks);
 
-export const notifyTaskOverdue = (task: DeadlineTask) => notifyTaskDeadline('TASK_OVERDUE', task);
+export const notifyTasksOverdue = (tasks: DeadlineTask[]) => notifyTaskDeadlines('TASK_OVERDUE', tasks);
 
 export default {
   notifyTaskAssigned,
   notifyTaskStatusChanged,
-  notifyTaskDueSoon,
-  notifyTaskOverdue,
+  notifyTasksDueSoon,
+  notifyTasksOverdue,
 };

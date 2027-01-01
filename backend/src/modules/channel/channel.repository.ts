@@ -1,6 +1,6 @@
 import type { Prisma, SocialPlatform } from '@prisma/client';
 import prisma from '../../config/db.js';
-import { recomputePostStatus } from '../post/post.status.js';
+import { recomputePostStatuses } from '../post/post.status.js';
 
 export const CHANNEL_PUBLIC_SELECT = {
   id: true,
@@ -226,9 +226,7 @@ export const disconnectChannelAndCancelSchedules = async (
 
     // Tính lại trạng thái sau khi commit để transaction không bị quá hạn khi
     // workspace có nhiều bài viết.
-    for (const postId of postIds) {
-      await recomputePostStatus(prisma, postId);
-    }
+    await recomputePostStatuses(prisma, postIds);
 
     return 'disconnected' as const;
   } catch (error) {

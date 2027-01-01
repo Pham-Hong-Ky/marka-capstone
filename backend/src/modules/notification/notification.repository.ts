@@ -17,6 +17,26 @@ export const createNotification = async (data: {
   });
 };
 
+export const createNotifications = async (
+  items: {
+    userId: string;
+    workspaceId?: string | null;
+    type: string;
+    payload: Record<string, unknown>;
+  }[]
+) => {
+  if (items.length === 0) return { count: 0 };
+
+  return prisma.notification.createMany({
+    data: items.map((item) => ({
+      userId: item.userId,
+      workspaceId: item.workspaceId ?? null,
+      type: item.type,
+      payload: item.payload as Prisma.InputJsonValue,
+    })),
+  });
+};
+
 export interface ListNotificationsParams {
   userId: string;
   workspaceId?: string;
@@ -91,6 +111,7 @@ export const findTaskReminderKeys = async (params: {
 
 export default {
   createNotification,
+  createNotifications,
   listNotificationsAndCount,
   countUnread,
   markNotificationRead,
