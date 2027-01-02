@@ -1,7 +1,11 @@
 import type { Prisma, PublishStatus } from '@prisma/client';
 import prisma from '../../config/db.js';
 import { SCHEDULE_PUBLIC_SELECT } from '../../shared/schedule.select.js';
-import { PUBLISHABLE_POST_STATUSES, recomputePostStatus } from '../post/post.status.js';
+import {
+  PUBLISHABLE_POST_STATUSES,
+  recomputePostStatus,
+  recomputePostStatuses,
+} from '../post/post.status.js';
 
 export { SCHEDULE_PUBLIC_SELECT };
 
@@ -401,18 +405,19 @@ export const recoverStaleSchedules = async (staleBefore: Date): Promise<number> 
   if (stale.length === 0) return 0;
 
   await prisma.$transaction(async (tx) => {
-    for (const schedule of stale) {
-      await tx.scheduledPost.updateMany({
-        where: { id: schedule.id, status: 'PROCESSING' },
-        data: {
-          status: 'FAILED',
-          errorMessage:
-            'Không xác định được kết quả đăng bài do worker dừng đột ngột. Vui lòng kiểm tra Page trước khi đăng lại.',
-          processingStartedAt: null,
-        },
-      });
-      await recomputePostStatus(tx, schedule.postId);
-    }
+    await tx.scheduledPost.updateMany({
+      where: { id: { in: stale.map((schedule) => schedule.id) }, status: 'PROCESSING' },
+      data: {
+        status: 'FAILED',
+        errorMessage:
+          'Không xác định được kết quả đăng bài do worker dừng đột ngột. Vui lòng kiểm tra Page trước khi đăng lại.',
+        processingStartedAt: null,
+      },
+    });
+    await recomputePostStatuses(
+      tx,
+      stale.map((schedule) => schedule.postId)
+    );
   });
 
   return stale.length;

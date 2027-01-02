@@ -17,7 +17,8 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:setup": "tsx scripts/test-db-setup.ts"
+    "test:setup": "tsx scripts/test-db-setup.ts",
+    "loadtest:querycount": "node --env-file=.env.loadtest --import tsx scripts/query-count.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.0.0",

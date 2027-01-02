@@ -9,7 +9,11 @@ export const getClientOrWorkspaceKey = (req: Request): string => {
   return req.workspaceId || req.user?.id || req.ip || 'unknown';
 };
 
+// Health check của CI/uptime monitor không được tính vào hạn mức, nếu không sẽ báo sập giả khi bị 429.
+const isHealthCheck = (req: Request) => req.originalUrl.split('?')[0].endsWith('/health');
+
 export const apiLimiter = rateLimit({
+  skip: isHealthCheck,
   windowMs: 60 * 1000,
   max: 200,
   message: {

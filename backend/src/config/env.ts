@@ -23,6 +23,12 @@ const envSchema = z.object({
     .default('true')
     .transform((v) => v === 'true'),
 
+  // Chỉ bật khi đo số query mỗi request (scripts/query-count.ts) để phát hiện N+1.
+  PRISMA_QUERY_LOG: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+
   // ---- Third-party integrations (tuỳ chọn; điền ở .env khi dùng) ----
   GEMINI_API_KEY: z.string().default(''),
   GEMINI_MODEL: z.string().default('gemini-flash-lite-latest'),

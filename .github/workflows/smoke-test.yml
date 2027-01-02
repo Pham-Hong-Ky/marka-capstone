@@ -29,8 +29,22 @@ jobs:
 
       - name: Health check API
         run: |
-          curl -sS -f --retry 10 --retry-delay 20 --retry-all-errors --max-time 60 \
-            "$API_BASE_URL/health"
+          for attempt in $(seq 1 30); do
+            status=$(curl -sS -o /tmp/health.body -D /tmp/health.headers -w '%{http_code}' --max-time 60 "$API_BASE_URL/health" || echo 000)
+            echo "Lần $attempt: HTTP $status"
+            if [ "$status" = "200" ]; then
+              cat /tmp/health.body
+              exit 0
+            fi
+            echo "--- Header phản hồi ---"
+            cat /tmp/health.headers 2>/dev/null || true
+            echo "--- 300 ký tự đầu của body ---"
+            head -c 300 /tmp/health.body 2>/dev/null || true
+            echo
+            sleep 20
+          done
+          echo "Health check thất bại sau 30 lần thử"
+          exit 1
 
       - name: Kiểm tra trang web
         if: ${{ env.WEB_URL != '' }}

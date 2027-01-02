@@ -11,6 +11,15 @@ export interface TaskReminderResult {
   overdue: number;
 }
 
+const sendReminders = async (label: string, send: () => Promise<number>) => {
+  try {
+    return await send();
+  } catch (error) {
+    logger.warn(`Không gửi được nhắc hạn ${label}: ${getErrorMessage(error)}`);
+    return 0;
+  }
+};
+
 export const runTaskReminders = async (
   now = new Date(),
   workspaceId?: string
@@ -44,34 +53,19 @@ export const runTaskReminders = async (
   const reminderKey = (task: (typeof tasks)[number], type: string) =>
     `${task.assigneeId}|${type}|${task.id}|${task.dueAt?.toISOString()}`;
 
-  let dueSoon = 0;
-  let overdue = 0;
+  const pendingDueSoon = dueSoonTasks.filter(
+    (task) => !sentKeys.has(reminderKey(task, 'TASK_DUE_SOON'))
+  );
+  const pendingOverdue = overdueTasks.filter(
+    (task) => !sentKeys.has(reminderKey(task, 'TASK_OVERDUE'))
+  );
 
-  for (const task of dueSoonTasks) {
-    if (!task.assigneeId || !task.dueAt) continue;
-    if (sentKeys.has(reminderKey(task, 'TASK_DUE_SOON'))) continue;
-
-    try {
-      await taskNotification.notifyTaskDueSoon(task);
-      dueSoon += 1;
-    } catch (error) {
-      logger.warn(
-        `Không gửi được nhắc hạn sắp đến hạn cho việc ${task.id}: ${getErrorMessage(error)}`
-      );
-    }
-  }
-
-  for (const task of overdueTasks) {
-    if (!task.assigneeId || !task.dueAt) continue;
-    if (sentKeys.has(reminderKey(task, 'TASK_OVERDUE'))) continue;
-
-    try {
-      await taskNotification.notifyTaskOverdue(task);
-      overdue += 1;
-    } catch (error) {
-      logger.warn(`Không gửi được nhắc hạn quá hạn cho việc ${task.id}: ${getErrorMessage(error)}`);
-    }
-  }
+  const dueSoon = await sendReminders('sắp đến hạn', () =>
+    taskNotification.notifyTasksDueSoon(pendingDueSoon)
+  );
+  const overdue = await sendReminders('quá hạn', () =>
+    taskNotification.notifyTasksOverdue(pendingOverdue)
+  );
 
   return { skipped: false, dueSoon, overdue };
 };

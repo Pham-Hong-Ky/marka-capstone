@@ -41,24 +41,43 @@ export const computePostStatus = (
   return currentStatus === 'SCHEDULED' || currentStatus === 'FAILED' ? 'APPROVED' : null;
 };
 
-export const recomputePostStatus = async (tx: PostTransaction, postId: string) => {
+export const recomputePostStatuses = async (tx: PostTransaction, postIds: string[]) => {
+  const ids = [...new Set(postIds)];
+  if (ids.length === 0) return;
+
   const schedules = await tx.scheduledPost.findMany({
-    where: { postId },
-    select: { status: true },
+    where: { postId: { in: ids } },
+    select: { postId: true, status: true },
   });
-  const post = await tx.post.findUnique({ where: { id: postId }, select: { status: true } });
-  if (!post) return;
+  const posts = await tx.post.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } });
 
-  const nextStatus = computePostStatus(
-    schedules.map((schedule) => schedule.status),
-    post.status
-  );
-  if (!nextStatus) return;
+  const statusesByPost = new Map<string, PublishStatus[]>();
+  for (const { postId, status } of schedules) {
+    statusesByPost.set(postId, [...(statusesByPost.get(postId) ?? []), status]);
+  }
 
-  await tx.post.updateMany({
-    where: { id: postId, status: { not: nextStatus } },
-    data: { status: nextStatus },
-  });
+  const idsByNextStatus = new Map<PostStatus, string[]>();
+  for (const post of posts) {
+    const nextStatus = computePostStatus(statusesByPost.get(post.id) ?? [], post.status);
+    if (!nextStatus) continue;
+    idsByNextStatus.set(nextStatus, [...(idsByNextStatus.get(nextStatus) ?? []), post.id]);
+  }
+
+  for (const [status, postIdsToUpdate] of idsByNextStatus) {
+    await tx.post.updateMany({
+      where: { id: { in: postIdsToUpdate }, status: { not: status } },
+      data: { status },
+    });
+  }
 };
 
-export default { ALLOWED_TRANSITIONS, canTransition, computePostStatus, recomputePostStatus };
+export const recomputePostStatus = (tx: PostTransaction, postId: string) =>
+  recomputePostStatuses(tx, [postId]);
+
+export default {
+  ALLOWED_TRANSITIONS,
+  canTransition,
+  computePostStatus,
+  recomputePostStatus,
+  recomputePostStatuses,
+};
