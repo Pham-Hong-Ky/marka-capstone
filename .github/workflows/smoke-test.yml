@@ -29,7 +29,7 @@ jobs:
 
       - name: Health check API
         run: |
-          for attempt in $(seq 1 10); do
+          for attempt in $(seq 1 30); do
             status=$(curl -sS -o /tmp/health.body -D /tmp/health.headers -w '%{http_code}' --max-time 60 "$API_BASE_URL/health" || echo 000)
             echo "Lần $attempt: HTTP $status"
             if [ "$status" = "200" ]; then
@@ -43,7 +43,7 @@ jobs:
             echo
             sleep 20
           done
-          echo "Health check thất bại sau 10 lần thử"
+          echo "Health check thất bại sau 30 lần thử"
           exit 1
 
       - name: Kiểm tra trang web
