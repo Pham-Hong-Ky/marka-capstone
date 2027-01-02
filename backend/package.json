@@ -21,7 +21,7 @@
     "loadtest:querycount": "node --env-file=.env.loadtest --import tsx scripts/query-count.ts"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^7.0.0",
+    "@asteasolutions/zod-to-openapi": "^9.3.0",
     "@payos/node": "^2.0.5",
     "@prisma/client": "^5.12.1",
     "bcrypt": "^6.0.0",
